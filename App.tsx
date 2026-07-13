@@ -57,7 +57,7 @@ import { HireWingmanPage, HireRequest } from './components/HireWingmanPage';
 import { WelcomePage } from './components/WelcomePage';
 import { ResetPasswordScreen } from './components/ResetPasswordScreen';
 import { supabase } from './lib/supabase';
-import { NewUserOnboarding, ProfileGateBanner, isOnboardingComplete, markOnboardingComplete, verifyUserPassword, hasUserPassword, ONBOARDING_DISMISSED_KEY, type OnboardingProfile } from './components/NewUserOnboarding';
+import { NewUserOnboarding, ProfileGateBanner, isOnboardingComplete, markOnboardingComplete, ONBOARDING_DISMISSED_KEY, type OnboardingProfile } from './components/NewUserOnboarding';
 
 // Layout & Modals
 import { Header } from './components/Header';
@@ -128,8 +128,10 @@ export const App: React.FC = () => {
             // so a stale cached list can never drop or out-date them — while any
             // user-created accounts (non-seed ids) are preserved.
             const parsed: User[] = JSON.parse(saved);
+            // Purge legacy seed admins (998, 999) and real emails to prevent PII leakage
+            const cleaned = parsed.filter(u => u.id !== 998 && u.id !== 999 && u.email?.toLowerCase() !== 'themainkeys@gmail.com' && u.email?.toLowerCase() !== 'anderson.correavaz@gmail.com');
             const seedIds = new Set(users.map(u => u.id));
-            const savedNonSeed = parsed.filter(u => !seedIds.has(u.id));
+            const savedNonSeed = cleaned.filter(u => !seedIds.has(u.id));
             return [...users, ...savedNonSeed];
         } catch (e) {
             return users;
@@ -175,7 +177,14 @@ export const App: React.FC = () => {
             return venues;
         }
     });
-    const [appStoreItems, setAppStoreItems] = useState<StoreItem[]>(storeItems);
+    const [appStoreItems, setAppStoreItems] = useState<StoreItem[]>(() => {
+        try {
+            const saved = localStorage.getItem('wingman_store_items');
+            return saved ? JSON.parse(saved) : storeItems;
+        } catch (e) {
+            return storeItems;
+        }
+    });
     // Venues/events visible to non-admin users (hidden items excluded)
     const visibleVenues = React.useMemo(() => appVenues.filter(v => !v.isHidden), [appVenues]);
     // Events visible to users: excludes explicitly hidden events AND events tied to hidden venues
@@ -267,6 +276,7 @@ export const App: React.FC = () => {
     // Onboarding state — must be declared early (used by handleAccessGranted)
     const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
         // Don't show if: user is logged in, session complete, onboarding already done, or dismissed this session
+        if (currentUser?.role === UserRole.ADMIN) return false;
         const hasUserId = !!localStorage.getItem('wingman_currentUserId') ||
                           !!sessionStorage.getItem('wingman_currentUserId_session');
         if (hasUserId) return false;
@@ -294,8 +304,8 @@ export const App: React.FC = () => {
     });
     const [notifications, setNotifications] = useState<AppNotification[]>(mockNotifications);
     const [userTokenBalance, setUserTokenBalance] = useState<number>(() => {
-        try { return parseInt(localStorage.getItem('wingman_token_balance') ?? '2500', 10) || 2500; }
-        catch { return 2500; }
+        try { return parseInt(localStorage.getItem('wingman_token_balance') ?? '0', 10) || 0; }
+        catch { return 0; }
     });
     const [tokenTransactions, setTokenTransactions] = useState(() => {
         try {
@@ -508,12 +518,10 @@ export const App: React.FC = () => {
     // v2: expanded to include fake example.com seed users removed in June 2026
     useEffect(() => {
         if (localStorage.getItem('wm_purge_v2') === 'done') return;
+        // Fake seed users removed June 2026
+        // NOTE: Real email addresses have been removed from source code.
+        // If additional accounts need purging, add them via a DB migration instead.
         const purgeEmails = [
-            // Previous purge list
-            'djeemo4@gmail.com',
-            'fashionmeetzfitness86@gmail.com',
-            'andersonjeemo@gmail.com',
-            // Fake seed users removed June 2026
             'anderson@example.com',
             'sophia@example.com',
             'marcus@example.com',
@@ -708,11 +716,12 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Run once on mount
+    // Run once on mount, and also when entering admin dashboard
     useEffect(() => {
-        void fetchServerLeads(currentUser.email);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        if (currentUser.email && (currentPage === 'adminDashboard' || currentPage === 'home')) {
+            void fetchServerLeads(currentUser.email);
+        }
+    }, [currentUser.email, currentPage, fetchServerLeads]);
 
     // Fetch THIS client's own approval status from the server. The admin-only
     // get-leads sync never reaches a regular client, so without this a client
@@ -909,6 +918,7 @@ export const App: React.FC = () => {
     useEffect(() => { try { localStorage.setItem('wingman_pending_reservations', JSON.stringify(pendingCartReservations)); } catch {} }, [pendingCartReservations]);
     useEffect(() => { try { localStorage.setItem('wingman_group_join_requests', JSON.stringify(groupJoinRequests)); } catch {} }, [groupJoinRequests]);
     useEffect(() => { try { localStorage.setItem('wingman_group_messages', JSON.stringify(groupMessages)); } catch {} }, [groupMessages]);
+    useEffect(() => { try { localStorage.setItem('wingman_push_campaigns', JSON.stringify(pushCampaigns)); } catch {} }, [pushCampaigns]);
 
     // Defensive scroll-lock cleanup: if a modal closed badly and left body in
     // position:fixed (iOS Safari scroll-lock technique), reset it on every nav.
@@ -1210,9 +1220,11 @@ export const App: React.FC = () => {
                     ),
                 }));
 
+                const { data: { session: authSession } } = await supabase.auth.getSession();
+                const authToken = authSession?.access_token || '';
                 const res = await fetch('/.netlify/functions/create-checkout', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}) },
                     body: JSON.stringify({
                         bookings: scheduledBookings,
                         genericItems,
@@ -1241,9 +1253,11 @@ export const App: React.FC = () => {
                 showToast(err.message || 'Checkout failed. Please try again.', 'error');
                 return;
             }
+            return;
         }
 
-        finalizeBooking(paymentMethod, itemIds);
+        // Token payment is not supported — direct server-side redemption required.
+        showToast('Token payment is not yet available. Please pay with card.', 'error');
     };
 
 
@@ -1273,7 +1287,11 @@ export const App: React.FC = () => {
         if (paymentStatus === 'success' && sessionId) {
             (async () => {
                 try {
-                    const res = await fetch(`/.netlify/functions/verify-session?session_id=${encodeURIComponent(sessionId)}`);
+                    const { data: { session: verifySession } } = await supabase.auth.getSession();
+                    const verifyToken = verifySession?.access_token || '';
+                    const res = await fetch(`/.netlify/functions/verify-session?session_id=${encodeURIComponent(sessionId)}`, {
+                      headers: verifyToken ? { Authorization: `Bearer ${verifyToken}` } : {},
+                    });
                     const data = await res.json();
                     if (!data.paid) {
                         showToast('Payment not confirmed by Stripe.', 'error');
@@ -1871,6 +1889,10 @@ export const App: React.FC = () => {
         localStorage.removeItem('wm_access');
         // FIX B-2: clear onboarding flag so next user on same device gets fresh onboarding
         localStorage.removeItem('wm_onboarding_complete');
+        localStorage.removeItem('wingman_hire_requests');
+        localStorage.removeItem('wingman_token_balance');
+        localStorage.removeItem('wingman_token_transactions');
+        localStorage.removeItem('wingman_push_campaigns');
         sessionStorage.removeItem('wingman_currentUserId_session');
         sessionStorage.removeItem(ONBOARDING_DISMISSED_KEY);
         setRealAdminUser(null);
@@ -1878,6 +1900,7 @@ export const App: React.FC = () => {
         setCurrentUser(GUEST_USER);   // re-triggers the passcode/login gate
         setCurrentPage('home');
         setIsMenuOpen(false);
+        void supabase.auth.signOut().catch(() => {});
         showToast('Logged out successfully', 'success');
     };
 
@@ -2544,8 +2567,7 @@ export const App: React.FC = () => {
                     setTimeout(() => setCurrentPage('home'), 0);
                     return null;
                 }
-                // Refresh cross-device leads every time admin opens the dashboard
-                void fetchServerLeads(currentUser.email);
+                // Refresh cross-device leads via useEffect when admin opens the dashboard
                 
                 const viewedUserId = pageParams.viewedUserId;
                 const viewedUser = viewedUserId ? appUsers.find(u => u.id === viewedUserId) : null;
@@ -2614,6 +2636,7 @@ export const App: React.FC = () => {
                             onDeleteUser={(userId) => {
                                 const user = appUsers.find(u => u.id === userId);
                                 setAppUsers(prev => prev.filter(u => u.id !== userId));
+                                setGuestlistJoinRequests(prev => prev.filter(r => r.userId !== userId));
                                 // Also remove from Supabase so they don't reappear on next dashboard load
                                 if (user?.email) {
                                     void (async () => {
@@ -3272,7 +3295,7 @@ export const App: React.FC = () => {
                 }
                 return <ReferFriendPage />;
             }
-            case 'hireWingman': return <HireWingmanPage
+                case 'hireWingman': return <HireWingmanPage
                 currentUser={currentUser}
                 onNavigate={handleNavigate}
                 wingmen={appWingmen}
@@ -3286,18 +3309,24 @@ export const App: React.FC = () => {
                         existing.push({ ...req, id: Date.now(), submittedAt: new Date().toISOString(), status: 'pending', userId: currentUser.id, userName: currentUser.name, userEmail: currentUser.email });
                         localStorage.setItem('wingman_hire_requests', JSON.stringify(existing));
                     } catch {}
-                    // Fire notification email (fire-and-forget)
-                    fetch('/.netlify/functions/send-welcome-email', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            email: currentUser.email || req.email || '',
-                            name: currentUser.name,
-                            subject: 'Wingman Request Received',
-                            type: 'hire_request',
-                            details: req,
-                        }),
-                    }).catch(() => {});
+                    // Fire notification email (fire-and-forget) — include auth token so the function can verify the sender
+                    void (async () => {
+                        const { data: { session } } = await supabase.auth.getSession();
+                        const token = session?.access_token;
+                        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+                        if (token) headers['Authorization'] = `Bearer ${token}`;
+                        fetch('/.netlify/functions/send-welcome-email', {
+                            method: 'POST',
+                            headers,
+                            body: JSON.stringify({
+                                email: currentUser.email || req.email || '',
+                                name: currentUser.name,
+                                subject: 'Wingman Request Received',
+                                type: 'hire_request',
+                                details: req,
+                            }),
+                        }).catch(() => {});
+                    })();
                     showToast(`Request sent! A Wingman will contact you shortly.`, 'success');
                 }}
             />;
@@ -3346,14 +3375,11 @@ export const App: React.FC = () => {
                 } catch {}
             }
 
-            // Try Supabase Auth first
+            // Supabase Auth is the only supported login method.
             const { data, error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
             const supabaseOk = !error && !!data?.session;
 
-            // Fallback: localStorage password store for onboarding-created accounts
-            const legacyOk = !supabaseOk && hasUserPassword(normalizedEmail) && verifyUserPassword(normalizedEmail, password);
-
-            if (!supabaseOk && !legacyOk) return false;
+            if (!supabaseOk) return false;
 
             // If auth succeeded but there's no local user record yet (e.g. fresh browser,
             // cleared localStorage, or email not matching seed data), build one from the
@@ -3362,18 +3388,17 @@ export const App: React.FC = () => {
                 const sbUser = data.session.user;
                 const meta = sbUser.user_metadata ?? {};
                 const newId = Date.now();
-                // Check if this is a known admin email (owner accounts)
-                const ADMIN_EMAILS = ['anderson.correavaz@gmail.com', 'themainkeys@gmail.com'];
-                const isKnownAdmin = ADMIN_EMAILS.includes(normalizedEmail);
+                // SECURITY: Do NOT grant admin role client-side based on email.
+                // True role is set server-side via get-approval-status and synced on login.
                 const fallback: User = {
                     id: newId,
                     name: meta.full_name || meta.name || normalizedEmail.split('@')[0],
                     email: normalizedEmail,
                     profilePhoto: meta.avatar_url || `https://i.pravatar.cc/150?u=${newId}`,
-                    accessLevel: isKnownAdmin ? UserAccessLevel.ADMIN : UserAccessLevel.GENERAL,
-                    role: isKnownAdmin ? UserRole.ADMIN : UserRole.USER,
+                    accessLevel: UserAccessLevel.GENERAL,
+                    role: UserRole.USER,
                     status: 'active',
-                    approvalStatus: isKnownAdmin ? 'approved' : 'pending',
+                    approvalStatus: 'pending',
                     subscriptionStatus: 'free_tier',
                     joinDate: new Date().toISOString().slice(0, 10),
                 };

@@ -87,7 +87,7 @@ const GuestStepper: React.FC<{
         type="button"
         onClick={() => {
           if (atMax) return;
-          onChange(Math.min(LARGE_GROUP_MAX_GUESTS, Number(value || 0) + 1));
+          onChange(Math.min(maxTotal ?? LARGE_GROUP_MAX_GUESTS, Number(value || 0) + 1));
         }}
         disabled={atMax}
         className="w-7 h-7 rounded-full flex items-center justify-center text-white font-bold text-lg leading-none transition-all"

@@ -8,7 +8,17 @@
   # client construction. On Node 20 every Supabase-backed function (passcode,
   # lead capture, bookings webhook, admin data) crashed with a 502.
   NODE_VERSION = "22"
-  ADMIN_EMAILS = "themainkeys@gmail.com"
+  # ADMIN_EMAILS is set in Netlify Dashboard → Site Settings → Environment Variables.
+  # Do NOT put admin email addresses in this file (committed to source control).
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
 
 [[redirects]]
   from = "/*"

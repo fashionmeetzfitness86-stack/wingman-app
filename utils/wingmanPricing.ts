@@ -30,6 +30,7 @@ const NIGHTCLUB_CATEGORIES = [
   'lounge',
 ];
 const YACHT_CATEGORIES = [
+  'yacht',
   'yacht experience',
   'beach club',
   'pool party',

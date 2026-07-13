@@ -1,34 +1,9 @@
 import { Venue, Wingman, Booking, Event, Challenge, TableOption, Experience, UserAccessLevel, User, UserRole, Bottle, StoreItem, Transaction, AccessGroup, GroupPost, Itinerary, AppNotification, GuestlistChat, GuestlistChatMessage, WingmanApplication, EventInvitationRequest, EventInvitation, EventChat, EventChatMessage, GuestlistJoinRequest, DataExportRequest, FriendZoneChat, FriendZoneChatMessage, PaymentMethod, WingmanChat, WingmanChatMessage } from '../types';
 
 // Real admin users only — fake/demo seed users removed
-export const users: User[] = [
-  {
-    id: 998, // Super Admin — secondary email
-    name: 'Anderson Correavaz',
-    email: 'themainkeys@gmail.com',
-    profilePhoto: 'https://i.pravatar.cc/150?u=998',
-    accessLevel: UserAccessLevel.ADMIN,
-    role: UserRole.ADMIN,
-    city: 'Miami',
-    joinDate: '2022-01-01',
-    status: 'active',
-    approvalStatus: 'approved',
-    subscriptionStatus: 'active'
-  },
-  {
-    id: 999, // Super Admin — primary email
-    name: 'Anderson Correavaz',
-    email: 'anderson.correavaz@gmail.com',
-    profilePhoto: 'https://i.pravatar.cc/150?u=999',
-    accessLevel: UserAccessLevel.ADMIN,
-    role: UserRole.ADMIN,
-    city: 'Miami',
-    joinDate: '2022-01-01',
-    status: 'active',
-    approvalStatus: 'approved',
-    subscriptionStatus: 'active'
-  },
-];
+// NOTE: Seed admin emails have been removed. Admins must log in via Supabase Auth and have roles assigned via database platform_settings/user_roles_v1.
+export const users: User[] = [];
+
 
 // Mock Wingmen
 export const wingmen: Wingman[] = [

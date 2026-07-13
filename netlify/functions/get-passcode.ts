@@ -1,17 +1,6 @@
 import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 import { jsonResponse, preflight } from './_shared/cors';
-
-// Primary source: ADMIN_EMAILS env var (comma-separated).
-// Fallback ensures admin access even if env var is temporarily missing.
-const FALLBACK_ADMINS = ['themainkeys@gmail.com', 'anderson.correavaz@gmail.com'];
-
-function adminEmails(): string[] {
-  const fromEnv = (process.env.ADMIN_EMAILS || '')
-    .split(',')
-    .map(s => s.trim().toLowerCase())
-    .filter(Boolean);
-  return fromEnv.length > 0 ? fromEnv : FALLBACK_ADMINS;
-}
+import { isAdminEmailWithFallback } from './_shared/adminEmails';
 
 export default async (req: Request) => {
   if (req.method === 'OPTIONS') return preflight(req);
@@ -31,8 +20,7 @@ export default async (req: Request) => {
   if (userErr || !email) return jsonResponse(req, { error: 'Unauthorized' }, 401);
 
   // ── Validate caller is an admin ───────────────────────────────
-  const allowed = adminEmails();
-  if (!allowed.includes(email)) {
+  if (!(await isAdminEmailWithFallback(email))) {
     return jsonResponse(req, { error: 'Forbidden' }, 403);
   }
 

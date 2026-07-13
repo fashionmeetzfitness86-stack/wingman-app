@@ -15,10 +15,18 @@
  */
 
 import { jsonResponse, preflight } from './_shared/cors';
+import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 
 export default async (req: Request) => {
   if (req.method === 'OPTIONS') return preflight(req);
   if (req.method !== 'POST') return jsonResponse(req, { error: 'Method not allowed' }, 405);
+
+  // ── Require authenticated Supabase session ────────────────────────────────
+  // Prevents this endpoint from being used as an open email relay.
+  const authToken = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!authToken) {
+    return jsonResponse(req, { error: 'Authentication required' }, 401);
+  }
 
   const apiKey = process.env.RESEND_API_KEY;
   const fromAddress = process.env.RESEND_FROM || 'WINGMAN Miami <onboarding@wingman-app.com>';
@@ -39,6 +47,19 @@ export default async (req: Request) => {
 
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return jsonResponse(req, { error: 'Valid email required' }, 400);
+  }
+
+  // ── Validate email matches authenticated user ─────────────────────────────
+  const supabaseAdmin = getSupabaseAdmin();
+  if (supabaseAdmin) {
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(authToken);
+    const authedEmail = authData?.user?.email?.toLowerCase();
+    if (authErr || !authedEmail) {
+      return jsonResponse(req, { error: 'Unauthorized' }, 401);
+    }
+    if (authedEmail !== email) {
+      return jsonResponse(req, { error: 'Forbidden: email mismatch' }, 403);
+    }
   }
 
   const html = `

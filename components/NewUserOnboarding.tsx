@@ -488,8 +488,7 @@ export const NewUserOnboarding: React.FC<NewUserOnboardingProps> = ({
         console.warn('[Wingman] Supabase unreachable, using local auth:', networkErr);
       }
 
-      // Always save to localStorage so login works regardless of Supabase state.
-      saveUserPassword(normalizedEmail, password);
+      // Supabase Auth handles password storage securely — no localStorage fallback.
       // Show welcome screen before handing off
       setShowWelcome(true);
     } finally {
@@ -1003,28 +1002,25 @@ export function markOnboardingComplete(): void {
   catch {}
 }
 
-// ─── Password storage (keyed by lowercase email) ─────────────────────────────
+// ─── Password storage — REMOVED ───────────────────────────────────────────────
+// Passwords must NOT be stored in localStorage (plaintext, XSS-accessible).
+// All authentication is handled exclusively via Supabase Auth.
+// These stubs are kept for import compatibility — they are no-ops.
+// TODO: Remove these exports and their imports after verifying no callers remain.
 
-const PW_STORE_KEY = 'wm_passwords';
-
-export function saveUserPassword(email: string, password: string): void {
-  try {
-    const store: Record<string, string> = JSON.parse(localStorage.getItem(PW_STORE_KEY) ?? '{}');
-    store[email.trim().toLowerCase()] = password;
-    localStorage.setItem(PW_STORE_KEY, JSON.stringify(store));
-  } catch {}
+/** @deprecated Use Supabase Auth only. This is a safe no-op. */
+export function saveUserPassword(_email: string, _password: string): void {
+  // SECURITY: Intentional no-op. Passwords must never be stored in localStorage.
+  // Also clear any previously stored passwords for this device on first call.
+  try { localStorage.removeItem('wm_passwords'); } catch {}
 }
 
-export function verifyUserPassword(email: string, password: string): boolean {
-  try {
-    const store: Record<string, string> = JSON.parse(localStorage.getItem(PW_STORE_KEY) ?? '{}');
-    return store[email.trim().toLowerCase()] === password;
-  } catch { return false; }
+/** @deprecated Use Supabase Auth only. Always returns false. */
+export function verifyUserPassword(_email: string, _password: string): boolean {
+  return false; // Never trust localStorage passwords
 }
 
-export function hasUserPassword(email: string): boolean {
-  try {
-    const store: Record<string, string> = JSON.parse(localStorage.getItem(PW_STORE_KEY) ?? '{}');
-    return !!store[email.trim().toLowerCase()];
-  } catch { return false; }
+/** @deprecated Use Supabase Auth only. Always returns false. */
+export function hasUserPassword(_email: string): boolean {
+  return false; // Never trust localStorage passwords
 }

@@ -12,7 +12,18 @@ interface AdminEditVenueModalProps {
 }
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const CATEGORIES: Venue['category'][] = ['Nightclub', 'Restaurant', 'Lounge', 'Beach Club', 'Pool Party', 'Yacht'];
+const CATEGORIES: Venue['category'][] = [
+  'Nightclub',
+  'Restaurant',
+  'Lounge',
+  'Beach Club',
+  'Pool Party',
+  'Luxury Restaurant',
+  'Waterfront Restaurant',
+  'Yacht Experience',
+  'After Hours Nightclub',
+  'Yacht',
+];
 
 // ── Brand tokens ──────────────────────────────────────────────────────────────
 const ACCENT = '#E040FB';
