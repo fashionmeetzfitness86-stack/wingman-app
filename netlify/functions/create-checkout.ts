@@ -28,24 +28,51 @@ const RESTAURANT_BLOCK_SIZE  = 2;
 
 const PRICE_SCHEDULE: ScheduleEntry[] = [
   // ── Monday ──
-  { id: 'mon-dinner-nobu',           title: 'Wingman Dinner @ Nobu',          pricePerPerson: 450, maxPerBooking: 2 },
+  { id: 'rec-mon-vendome',           title: 'Wingman @ Vendôme',              pricePerPerson: 500 },
+  { id: 'rec-mon-boobytrap',         title: 'Wingman @ Booby Trap',            pricePerPerson: 500 },
+  { id: 'rec-mon-e11even',           title: 'Wingman @ E11EVEN',              pricePerPerson: 500 },
   // ── Tuesday ──
-  { id: 'tue-nightclub-mr-jones',    title: 'Wingman @ Mr. Jones',            pricePerPerson: 500 },
+  { id: 'rec-tue-mrjones',           title: 'Wingman @ Mr. Jones',            pricePerPerson: 500 },
+  { id: 'rec-tue-monaclub',          title: 'Wingman @ Mona Club',            pricePerPerson: 500 },
+  { id: 'rec-tue-e11even',           title: 'Wingman @ E11EVEN',              pricePerPerson: 500 },
   // ── Wednesday ──
-  { id: 'wed-dinner-sexy-fish',      title: 'Wingman Dinner @ Sexy Fish',     pricePerPerson: 450, maxPerBooking: 2 },
+  { id: 'rec-wed-coco',              title: 'Wingman @ Coco',                  pricePerPerson: 500 },
+  { id: 'rec-wed-bacara',            title: 'Wingman @ Bacara',                pricePerPerson: 500 },
+  { id: 'rec-wed-e11even',           title: 'Wingman @ E11EVEN',              pricePerPerson: 500 },
   // ── Thursday ──
-  { id: 'thu-nightclub-liv',         title: 'Wingman @ LIV',                  pricePerPerson: 500 },
+  { id: 'rec-thu-mynt',              title: 'Wingman @ Mynt',                  pricePerPerson: 500 },
+  { id: 'rec-thu-monaclub',          title: 'Wingman @ Mona Club',            pricePerPerson: 500 },
+  { id: 'rec-thu-boobytrap',         title: 'Wingman @ Booby Trap',            pricePerPerson: 500 },
+  { id: 'rec-thu-liv',               title: 'Wingman @ LIV',                  pricePerPerson: 500 },
+  { id: 'rec-thu-e11even',           title: 'Wingman @ E11EVEN',              pricePerPerson: 500 },
   // ── Friday ──
-  { id: 'fri-nightclub-e11even',     title: 'Wingman @ E11EVEN',              pricePerPerson: 500 },
-  { id: 'fri-nightclub-mr-jones',    title: 'Wingman @ Mr. Jones',            pricePerPerson: 500 },
-  { id: 'fri-yacht-biscayne',        title: 'Friday Yacht — Biscayne Bay',    pricePerPerson: 400 },
+  { id: 'rec-fri-mrjones',           title: 'Wingman @ Mr. Jones',            pricePerPerson: 500 },
+  { id: 'rec-fri-coco',              title: 'Wingman @ Coco',                  pricePerPerson: 500 },
+  { id: 'rec-fri-liv',               title: 'Wingman @ LIV',                  pricePerPerson: 500 },
+  { id: 'rec-fri-clubspace',         title: 'Wingman @ Club Space',            pricePerPerson: 500 },
+  { id: 'rec-fri-mynt',              title: 'Wingman @ Mynt',                  pricePerPerson: 500 },
+  { id: 'rec-fri-vendome',           title: 'Wingman @ Vendôme',              pricePerPerson: 500 },
+  { id: 'rec-fri-electriclady',      title: 'Wingman @ Electric Lady',        pricePerPerson: 500 },
+  { id: 'rec-fri-e11even',           title: 'Wingman @ E11EVEN',              pricePerPerson: 500 },
+  { id: 'rec-fri-dinner-marion',     title: 'Dinner Experience @ Marion',     pricePerPerson: 450, maxPerBooking: 2 },
+  { id: 'rec-fri-yachtparty',         title: 'Wingman Yacht Party',            pricePerPerson: 400 },
   // ── Saturday ──
-  { id: 'sat-nightclub-story',       title: 'Wingman @ Story',                pricePerPerson: 500 },
-  { id: 'sat-nightclub-mr-jones',    title: 'Wingman @ Mr. Jones',            pricePerPerson: 500 },
-  { id: 'sat-yacht-miami-beach',     title: 'Saturday Yacht — Miami Beach',   pricePerPerson: 400 },
+  { id: 'rec-sat-mrjones',           title: 'Wingman @ Mr. Jones',            pricePerPerson: 500 },
+  { id: 'rec-sat-coco',              title: 'Wingman @ Coco',                  pricePerPerson: 500 },
+  { id: 'rec-sat-liv',               title: 'Wingman @ LIV',                  pricePerPerson: 500 },
+  { id: 'rec-sat-clubspace',         title: 'Wingman @ Club Space',            pricePerPerson: 500 },
+  { id: 'rec-sat-mynt',              title: 'Wingman @ Mynt',                  pricePerPerson: 500 },
+  { id: 'rec-sat-vendome',           title: 'Wingman @ Vendôme',              pricePerPerson: 500 },
+  { id: 'rec-sat-electriclady',      title: 'Wingman @ Electric Lady',        pricePerPerson: 500 },
+  { id: 'rec-sat-e11even',           title: 'Wingman @ E11EVEN',              pricePerPerson: 500 },
+  { id: 'rec-sat-dinner-queen',      title: 'Dinner Experience @ Queen',      pricePerPerson: 450, maxPerBooking: 2 },
+  { id: 'rec-sat-yachtparty',         title: 'Wingman Yacht Party',            pricePerPerson: 400 },
   // ── Sunday ──
-  { id: 'sun-dinner-komodo',         title: 'Sunday Dinner @ Komodo',         pricePerPerson: 450, maxPerBooking: 2 },
-  { id: 'sun-yacht-key-biscayne',    title: 'Sunday Yacht — Key Biscayne',    pricePerPerson: 400 },
+  { id: 'rec-sun-liv',               title: 'Wingman @ LIV',                  pricePerPerson: 500 },
+  { id: 'rec-sun-monaclub',          title: 'Wingman @ Mona Club',            pricePerPerson: 500 },
+  { id: 'rec-sun-boobytrap',         title: 'Wingman @ Booby Trap',            pricePerPerson: 500 },
+  { id: 'rec-sun-e11even',           title: 'Wingman @ E11EVEN',              pricePerPerson: 500 },
+  { id: 'rec-sun-yachtparty',         title: 'Wingman Yacht Party',            pricePerPerson: 400 },
 ];
 
 // Build a lookup map for O(1) access
@@ -312,6 +339,27 @@ export default async (req: Request) => {
       return jsonResponse(req, { error: 'Order total must be greater than zero.' }, 400);
     }
 
+    // ── Reserve Capacity in Database ─────────────────────────────────────────
+    // Before sending the user to Stripe, atomically check and reserve spots.
+    // Webhook will confirm it, or expiry will release it.
+    const capacityHoldIds: string[] = [];
+    if (supabaseAdmin && resolvedBookings.length > 0) {
+      for (const b of resolvedBookings) {
+        const { data: holdId, error: holdError } = await supabaseAdmin.rpc('check_and_reserve_capacity', {
+          p_instance_id: b.instanceId,
+          p_quantity: b.quantity,
+          p_user_id: userId || null,
+        });
+        if (holdError) {
+          console.error('[create-checkout] check_and_reserve_capacity failed:', holdError.message);
+          return jsonResponse(req, { error: `Capacity error: ${holdError.message}` }, 400);
+        }
+        if (holdId) {
+          capacityHoldIds.push(holdId);
+        }
+      }
+    }
+
     let origin = 'https://wingman-app.netlify.app';
     try { origin = new URL(req.url).origin; } catch {
       origin = req.headers.get('origin') || origin;
@@ -334,11 +382,23 @@ export default async (req: Request) => {
       metadata: {
         userId: userId || '',
         cart_context: cartContext.length < 500 ? cartContext : '',
+        capacity_hold_id: capacityHoldIds.join(','),
       },
       line_items: lineItems,
       success_url: successUrl || `${origin}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: cancelUrl || `${origin}/?payment=cancelled`,
     });
+
+    // ── Link capacity holds to Stripe session ID ─────────────────────────────
+    if (supabaseAdmin && capacityHoldIds.length > 0) {
+      const { error: updateError } = await supabaseAdmin
+        .from('capacity_holds')
+        .update({ stripe_session_id: session.id })
+        .in('id', capacityHoldIds);
+      if (updateError) {
+        console.error('[create-checkout] Failed to link capacity holds:', updateError.message);
+      }
+    }
 
     return jsonResponse(req, { url: session.url, sessionId: session.id });
   } catch (error: any) {

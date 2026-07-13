@@ -146,17 +146,20 @@ export default async (req: Request) => {
     const session = event.data.object as Stripe.Checkout.Session;
     console.log('[Wingman] checkout.session.expired', { sessionId: session.id });
 
-    const holdId = session.metadata?.capacity_hold_id;
-    if (holdId) {
+    const holdIdString = session.metadata?.capacity_hold_id;
+    if (holdIdString) {
       const supabase = getSupabaseAdmin();
       if (supabase) {
-        const { error } = await supabase.rpc('release_capacity_hold', {
-          p_hold_id: holdId,
-        });
-        if (error) {
-          console.warn('[Wingman] release_capacity_hold failed:', error.message);
-        } else {
-          console.log('[Wingman] Capacity hold released for expired session:', session.id, 'hold:', holdId);
+        const holdIds = holdIdString.split(',').map(id => id.trim()).filter(Boolean);
+        for (const holdId of holdIds) {
+          const { error } = await supabase.rpc('release_capacity_hold', {
+            p_hold_id: holdId,
+          });
+          if (error) {
+            console.warn('[Wingman] release_capacity_hold failed for hold:', holdId, error.message);
+          } else {
+            console.log('[Wingman] Capacity hold released for expired session:', session.id, 'hold:', holdId);
+          }
         }
       }
     }
