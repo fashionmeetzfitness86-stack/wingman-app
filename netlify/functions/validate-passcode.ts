@@ -22,6 +22,9 @@ export default async (req: Request) => {
   if (!inputPasscode) {
     return jsonResponse(req, { error: 'Passcode required' }, 400);
   }
+  if (inputPasscode.length > 50) {
+    return jsonResponse(req, { error: 'Passcode exceeds character limit' }, 400);
+  }
 
   // Fetch from platform_settings table
   const { data, error } = await supabase

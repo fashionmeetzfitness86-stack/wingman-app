@@ -37,18 +37,28 @@ export default async (req: Request) => {
     return jsonResponse(req, { ok: true, skipped: true });
   }
 
+  // Check if caller is authenticated
+  const authToken = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  let isAuthenticated = false;
+  if (authToken) {
+    const { data: authData } = await supabase.auth.getUser(authToken);
+    isAuthenticated = !!authData?.user;
+  }
+
+  const normalizedEmail = email;
+  const updatePayload: Record<string, unknown> = {
+    email: normalizedEmail,
+    full_name: fullName || null,
+    granted_at: new Date().toISOString(),
+    ...(isAuthenticated && body.profileCreated !== undefined && { profile_created: body.profileCreated }),
+    ...(isAuthenticated && body.userId !== undefined && { user_id: String(body.userId) }),
+    ...(isAuthenticated && body.status !== undefined && { status: body.status }),
+  };
+
   const { error } = await supabase
     .from('passcode_leads')
     .upsert(
-      {
-        email,
-        full_name: fullName || undefined,
-        captured_at: new Date().toISOString(),
-        // Only write richer fields when explicitly provided
-        ...(body.profileCreated !== undefined && { profile_created: body.profileCreated }),
-        ...(body.userId          !== undefined && { user_id: String(body.userId) }),
-        ...(body.status          !== undefined && { status: body.status }),
-      },
+      updatePayload,
       { onConflict: 'email' }
     );
 

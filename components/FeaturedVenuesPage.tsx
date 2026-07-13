@@ -76,11 +76,11 @@ const IconBookmark = ({ filled, className, style }: { filled?: boolean; classNam
 
 // ─── CONFIG ───────────────────────────────────────────────────
 
-const CATEGORY_FILTERS = ['All', 'Nightclub', 'Restaurant', 'Lounge', 'Beach Club', 'Pool Party'] as const;
+const CATEGORY_FILTERS = ['All', 'Nightclub', 'Restaurant', 'Lounge', 'Beach Club', 'Pool Party', 'Yacht'] as const;
 type CategoryFilter = typeof CATEGORY_FILTERS[number];
 
 const CAT_ICONS: Record<string, string> = {
-  All: '✦', Nightclub: '🌙', Restaurant: '🍽', Lounge: '🥂', 'Beach Club': '🌊', 'Pool Party': '☀️',
+  All: '✦', Nightclub: '🌙', Restaurant: '🍽', Lounge: '🥂', 'Beach Club': '🌊', 'Pool Party': '☀️', Yacht: '⚓',
 };
 
 const VIBE_COLORS: Record<string, string> = {

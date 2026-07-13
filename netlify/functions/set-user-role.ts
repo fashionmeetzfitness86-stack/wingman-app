@@ -11,18 +11,7 @@
 
 import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 import { jsonResponse, preflight } from './_shared/cors';
-
-// Hardcoded fallback — mirrors get-leads.ts so the admin email always works
-// even when ADMIN_EMAILS env var isn't available at function runtime.
-const FALLBACK_ADMINS = ['themainkeys@gmail.com', 'anderson.correavaz@gmail.com'];
-
-function adminEmails(): string[] {
-  const fromEnv = (process.env.ADMIN_EMAILS || '')
-    .split(',')
-    .map(s => s.trim().toLowerCase())
-    .filter(Boolean);
-  return fromEnv.length > 0 ? fromEnv : FALLBACK_ADMINS;
-}
+import { isAdminEmailWithFallback } from './_shared/adminEmails';
 
 export default async (req: Request) => {
   if (req.method === 'OPTIONS') return preflight(req);
@@ -38,7 +27,7 @@ export default async (req: Request) => {
   const { data: userData, error: userErr } = await supabase.auth.getUser(token);
   const callerEmail = userData?.user?.email?.toLowerCase();
   if (userErr || !callerEmail) return jsonResponse(req, { error: 'Unauthorized' }, 401);
-  if (!adminEmails().includes(callerEmail)) return jsonResponse(req, { error: 'Forbidden' }, 403);
+  if (!(await isAdminEmailWithFallback(callerEmail))) return jsonResponse(req, { error: 'Forbidden' }, 403);
 
   // ── Parse body ───────────────────────────────────────────────
   let body: Record<string, string>;

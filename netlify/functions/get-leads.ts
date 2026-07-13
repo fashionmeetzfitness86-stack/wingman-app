@@ -5,31 +5,15 @@
  * from Supabase so the admin dashboard sees every user regardless
  * of which device they signed up on.
  *
- * Auth: caller sends their email in `x-admin-email` header.
- *       Server validates against ADMIN_EMAILS env var OR the
- *       hardcoded FALLBACK_ADMINS list so the admin always has
- *       access even when the env var is not set in Netlify UI.
+ * Auth: caller sends a Bearer token; server validates against
+ *       ADMIN_EMAILS env var (set in Netlify Dashboard).
  *
- * Env: ADMIN_EMAILS (optional), SUPABASE_URL, SUPABASE_SERVICE_KEY
+ * Env: ADMIN_EMAILS, SUPABASE_URL, SUPABASE_SERVICE_KEY
  */
 
 import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 import { jsonResponse, preflight } from './_shared/cors';
-
-// Hardcoded fallback list — covers the case where ADMIN_EMAILS env var
-// is not yet set in Netlify UI (e.g. it was only added to netlify.toml
-// build.environment which is build-time only, not function runtime).
-// Add additional admin emails here if needed.
-const FALLBACK_ADMINS = ['themainkeys@gmail.com', 'anderson.correavaz@gmail.com'];
-
-function adminEmails(): string[] {
-  const fromEnv = (process.env.ADMIN_EMAILS || '')
-    .split(',')
-    .map(s => s.trim().toLowerCase())
-    .filter(Boolean);
-  // Use env var list if set; otherwise fall back to the hardcoded list.
-  return fromEnv.length > 0 ? fromEnv : FALLBACK_ADMINS;
-}
+import { isAdminEmailWithFallback } from './_shared/adminEmails';
 
 export default async (req: Request) => {
   if (req.method === 'OPTIONS') return preflight(req);
@@ -48,12 +32,9 @@ export default async (req: Request) => {
   const email = userData?.user?.email?.toLowerCase();
   if (userErr || !email) return jsonResponse(req, { error: 'Unauthorized' }, 401);
 
-  // ── Validate caller is an admin ───────────────────────────────
-  const allowed = adminEmails();
-  if (allowed.length === 0) {
-    return jsonResponse(req, { error: 'ADMIN_EMAILS not configured on the server' }, 503);
-  }
-  if (!allowed.includes(email)) {
+  // ── Validate caller is an admin (env var → DB roles fallback) ──────
+  const isAdmin = await isAdminEmailWithFallback(email);
+  if (!isAdmin) {
     return jsonResponse(req, { error: 'Forbidden' }, 403);
   }
 

@@ -28,13 +28,7 @@
 
 import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 import { jsonResponse, preflight } from './_shared/cors';
-
-function adminEmails(): string[] {
-  return (process.env.ADMIN_EMAILS || '')
-    .split(',')
-    .map(s => s.trim().toLowerCase())
-    .filter(Boolean);
-}
+import { getAdminEmails } from './_shared/adminEmails';
 
 export default async (req: Request) => {
   if (req.method === 'OPTIONS') return preflight(req);
@@ -71,7 +65,7 @@ export default async (req: Request) => {
     if (userErr || !callerEmail) {
       return jsonResponse(req, { error: 'Unauthorized token' }, 401);
     }
-    isAdmin = adminEmails().includes(callerEmail);
+    isAdmin = getAdminEmails().includes(callerEmail);
   }
 
   // ── 2. Fetch existing profile from DB (if any) ───────────────

@@ -9,7 +9,7 @@ import { CloudArrowUpIcon } from './icons/CloudArrowUpIcon';
 import { CheckCircleIcon } from './icons/CheckCircleIcon';
 import { ChevronLeftIcon } from './icons/ChevronLeftIcon';
 import { supabase } from '../lib/supabase';
-import { saveUserPassword } from './NewUserOnboarding';
+
 
 interface EditProfilePageProps {
   currentUser: User;
@@ -244,20 +244,8 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({ currentUser, o
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    // If email changed, migrate the locally-stored password key so login still works
+    // SECURITY: wm_passwords store removed — no password migration needed.
     const normalizedNew = email.trim().toLowerCase();
-    const normalizedOld = currentUser.email.trim().toLowerCase();
-    if (normalizedNew && normalizedNew !== normalizedOld) {
-      try {
-        const PW_KEY = 'wm_passwords';
-        const store: Record<string, string> = JSON.parse(localStorage.getItem(PW_KEY) ?? '{}');
-        if (store[normalizedOld]) {
-          store[normalizedNew] = store[normalizedOld];
-          delete store[normalizedOld];
-          localStorage.setItem(PW_KEY, JSON.stringify(store));
-        }
-      } catch {}
-    }
     onSave({
       ...currentUser, name, email: normalizedNew || currentUser.email, bio, city,
       profilePhoto: profilePhotoPreview || currentUser.profilePhoto,
@@ -311,7 +299,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({ currentUser, o
       if (signInErr) { setPwErrors({ currentPw: 'Current password is incorrect.' }); return; }
       const { error: updateErr } = await supabase.auth.updateUser({ password: newPw });
       if (updateErr) { setPwErrors({ newPw: updateErr.message }); return; }
-      saveUserPassword(currentUser.email, newPw);
+
       setCurrentPw(''); setNewPw(''); setConfirmPw('');
       showToast('Password updated successfully.', 'success');
     } finally { setIsUpdatingPw(false); }

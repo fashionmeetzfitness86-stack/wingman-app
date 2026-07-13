@@ -25,14 +25,28 @@ export default async (req: Request) => {
   const supabase = getSupabaseAdmin();
   if (!supabase) return jsonResponse(req, { status: 'pending', configured: false });
 
+  // ── Require authenticated Supabase session ────────────────────────────────
+  const authToken = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!authToken) {
+    return jsonResponse(req, { error: 'Authentication required' }, 401);
+  }
+  const { data: authData, error: authError } = await supabase.auth.getUser(authToken);
+  const authedEmail = authData?.user?.email?.toLowerCase();
+  if (authError || !authedEmail) {
+    return jsonResponse(req, { error: 'Unauthorized' }, 401);
+  }
+  // Only allow looking up your own status
   const email = (new URL(req.url).searchParams.get('email') || '').trim().toLowerCase();
-  if (!email) return jsonResponse(req, { error: 'email required' }, 400);
+  if (email && email !== authedEmail) {
+    return jsonResponse(req, { error: 'Forbidden: can only check your own status' }, 403);
+  }
+  const lookupEmail = email || authedEmail;
 
   const [profileRes, rolesRes] = await Promise.all([
     supabase
       .from('user_profiles')
       .select('approval_status')
-      .eq('email', email)
+      .eq('email', lookupEmail)
       .maybeSingle(),
     supabase
       .from('platform_settings')
@@ -47,7 +61,7 @@ export default async (req: Request) => {
 
   const approvalStatus = profileRes.data?.approval_status || 'pending';
   const rolesMap = (rolesRes.data?.value || {}) as Record<string, { role: string; accessLevel: string }>;
-  const userRoleData = rolesMap[email];
+  const userRoleData = rolesMap[lookupEmail];
 
   // Only include role/accessLevel when they are explicitly stored in the DB.
   // Returning a hardcoded default ('User') when no record exists would

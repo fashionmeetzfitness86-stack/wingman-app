@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { jsonResponse, preflight } from './_shared/cors';
+import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 
 // ─── Server-side price authority ─────────────────────────────────────────────
 // This is the SINGLE SOURCE OF TRUTH for pricing.
@@ -104,7 +105,12 @@ function resolveGenericItemPrice(cartItemId: string, clientUnitPrice: number): n
         return guests * 500;
       }
       if (expType === 'yacht') {
-        return guests * 400;
+        // SECURITY: Never trust client-supplied price for yacht bookings.
+        // Deposit mode is detected by '-deposit-' in the cart item ID only.
+        if (id.includes('-deposit-')) {
+          return 600; // $600 yacht deposit — always server-resolved
+        }
+        return guests * 400; // $400/person — server-authoritative
       }
     }
 
@@ -169,6 +175,23 @@ export default async (req: Request) => {
     return jsonResponse(req, { error: 'Method not allowed' }, 405);
   }
 
+  // ── Require authenticated Supabase session ────────────────────────────────
+  const authHeader = req.headers.get('authorization') || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!token) {
+    return jsonResponse(req, { error: 'Authentication required' }, 401);
+  }
+  let verifiedEmail: string | undefined;
+  const supabaseAdmin = getSupabaseAdmin();
+  if (supabaseAdmin) {
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
+    if (authError || !authData?.user?.email) {
+      return jsonResponse(req, { error: 'Unauthorized: invalid session' }, 401);
+    }
+    // Use server-verified email, NOT the client-supplied userEmail
+    verifiedEmail = authData.user.email.toLowerCase();
+  }
+
   try {
     const apiKey = process.env.STRIPE_API_KEY || process.env.STRIPE_SECRET_KEY || process.env.STRIPE_KEY;
     if (!apiKey) {
@@ -179,7 +202,11 @@ export default async (req: Request) => {
 
     const stripe = new Stripe(apiKey, { apiVersion: '2026-02-25.clover' as any });
 
-    const body = await req.json() as RequestBody;
+    let body = await req.json() as RequestBody;
+    // Override client-supplied userEmail with the server-verified one
+    if (verifiedEmail) {
+      body = { ...body, userEmail: verifiedEmail };
+    }
     const { bookings, genericItems = [], userEmail, userId, successUrl, cancelUrl } = body;
 
     if ((!bookings || bookings.length === 0) && (!genericItems || genericItems.length === 0)) {
@@ -303,7 +330,7 @@ export default async (req: Request) => {
       // 'cashapp' enables Cash App Pay for US customers.
       // Enable each method in Stripe Dashboard → Settings → Payment Methods.
       payment_method_types: ['card', 'cashapp'] as Stripe.Checkout.SessionCreateParams.PaymentMethodType[],
-      customer_email: userEmail || undefined,
+      customer_email: verifiedEmail || userEmail || undefined,
       metadata: {
         userId: userId || '',
         cart_context: cartContext.length < 500 ? cartContext : '',

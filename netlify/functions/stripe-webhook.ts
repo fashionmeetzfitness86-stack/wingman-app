@@ -1,9 +1,9 @@
 /**
  * stripe-webhook.ts
  * ─────────────────────────────────────────────────────────────
- * Stripe webhook handler — listens for checkout.session.completed
- * events so bookings are confirmed even when the browser closes
- * before the redirect lands.
+ * Stripe webhook handler. Handles:
+ *   - checkout.session.completed  → persist confirmed booking + confirm capacity hold
+ *   - checkout.session.expired    → release capacity hold so spot opens back up
  *
  * Requires env vars:
  *   STRIPE_API_KEY (or STRIPE_SECRET_KEY / STRIPE_KEY)
@@ -11,10 +11,14 @@
  *
  * Setup in Stripe Dashboard:
  *   Endpoint URL: https://your-site.netlify.app/.netlify/functions/stripe-webhook
- *   Events to send: checkout.session.completed
+ *   Events to send:
+ *     checkout.session.completed
+ *     checkout.session.expired
  *
  * On success: logs the confirmed session and stores a compact
  * confirmation record that the client can poll on return.
+ * On expiry: releases the pre-payment capacity hold so the spot
+ * becomes available for other users immediately.
  */
 
 import Stripe from 'stripe';
@@ -114,8 +118,47 @@ export default async (req: Request) => {
         return new Response(JSON.stringify({ error: 'persist_failed' }), { status: 500 });
       }
       console.log('[Wingman] Booking persisted for session:', session.id);
+
+      // ── Confirm capacity hold ───────────────────────────────────────────────
+      // Marks the pre-payment hold as 'confirmed' so it counts against the
+      // event's total capacity permanently. This is a best-effort call —
+      // we don't fail the webhook if the RPC is unavailable.
+      const holdId = session.metadata?.capacity_hold_id;
+      if (holdId) {
+        const { error: holdErr } = await supabase.rpc('confirm_capacity_hold', {
+          p_stripe_session_id: session.id,
+        });
+        if (holdErr) {
+          console.warn('[Wingman] confirm_capacity_hold failed (non-fatal):', holdErr.message);
+        } else {
+          console.log('[Wingman] Capacity hold confirmed for session:', session.id);
+        }
+      }
     } else {
       console.warn('[Wingman] Supabase admin not configured — booking NOT persisted:', session.id);
+    }
+  }
+
+  // ── Handle checkout.session.expired ───────────────────────────────────────
+  // When a Stripe checkout session expires (user abandoned, payment failed),
+  // release the capacity hold so the spot opens back up for other users.
+  if (event.type === 'checkout.session.expired') {
+    const session = event.data.object as Stripe.Checkout.Session;
+    console.log('[Wingman] checkout.session.expired', { sessionId: session.id });
+
+    const holdId = session.metadata?.capacity_hold_id;
+    if (holdId) {
+      const supabase = getSupabaseAdmin();
+      if (supabase) {
+        const { error } = await supabase.rpc('release_capacity_hold', {
+          p_hold_id: holdId,
+        });
+        if (error) {
+          console.warn('[Wingman] release_capacity_hold failed:', error.message);
+        } else {
+          console.log('[Wingman] Capacity hold released for expired session:', session.id, 'hold:', holdId);
+        }
+      }
     }
   }
 

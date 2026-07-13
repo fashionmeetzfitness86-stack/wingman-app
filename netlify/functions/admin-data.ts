@@ -20,21 +20,8 @@
 
 import { getSupabaseAdmin } from './_shared/supabaseAdmin';
 import { jsonResponse, preflight } from './_shared/cors';
+import { isAdminEmailWithFallback } from './_shared/adminEmails';
 
-// Hardcoded fallback — mirrors get-leads.ts / set-approval.ts / set-user-role.ts /
-// delete-profile.ts so the admin email always works even when ADMIN_EMAILS is not
-// available at function runtime (e.g. only set in netlify.toml [build.environment]).
-const FALLBACK_ADMINS = ['themainkeys@gmail.com', 'anderson.correavaz@gmail.com'];
-
-function adminEmails(): string[] {
-  const fromEnv = (process.env.ADMIN_EMAILS || '')
-    .split(',')
-    .map(s => s.trim().toLowerCase())
-    .filter(Boolean);
-  // Use the env-var list when present; fall back to the hardcoded list so the
-  // function never becomes inaccessible due to a missing runtime variable.
-  return fromEnv.length > 0 ? fromEnv : FALLBACK_ADMINS;
-}
 
 export default async (req: Request) => {
   if (req.method === 'OPTIONS') return preflight(req);
@@ -51,13 +38,12 @@ export default async (req: Request) => {
   const email = userData?.user?.email?.toLowerCase();
   if (userErr || !email) return jsonResponse(req, { error: 'Unauthorized' }, 401);
 
-  // ── Authorize against the allowlist ───────────────────────────
-  // adminEmails() always returns at least FALLBACK_ADMINS, so allow.length
-  // will never be 0. The 503 branch is intentionally removed.
-  const allow = adminEmails();
-  if (!allow.includes(email)) {
+  // ── Authorize: env var first, then DB roles as fallback ──────
+  const isAdmin = await isAdminEmailWithFallback(email);
+  if (!isAdmin) {
     return jsonResponse(req, { error: 'Forbidden' }, 403);
   }
+
 
   // ── Fetch the data (service role) ─────────────────────────────
   const [bookingsRes, leadsRes] = await Promise.all([
