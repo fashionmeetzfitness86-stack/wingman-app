@@ -3,6 +3,7 @@ import { hasActivePasscodeSession, grantPasscodeAccess, getAccessSession, getPas
 import { User, Page, Wingman, Venue, Event, CartItem, AccessGroup, Itinerary, FriendZoneChat, AppNotification, UserRole, UserAccessLevel, Experience, GuestlistJoinRequest, EventInvitation, WingmanApplication, ExperienceInvitationRequest, GroupJoinRequest, PaymentMethod, StoreItem, EventInvitationRequest as EventInvitationReq, FriendZoneChatMessage, Challenge, GuestlistChat, EventChat, GuestlistChatMessage, EventChatMessage, PushCampaign, MembershipRequest, InstanceBooking, WingmanChat, WingmanChatMessage, GroupMessage } from './types';
 import { users, wingmen, venues, events, experiences, challenges, storeItems, accessGroups, itineraries, mockNotifications, mockFriendZoneChats, mockGuestlistChats, mockEventChats, mockEventChatMessages, mockGuestlistChatMessages, mockFriendZoneChatMessages, mockInvitationRequests, mockEventInvitations, mockGuestlistJoinRequests, mockWingmanApplications, mockDataExportRequests, mockPaymentMethods, mockWingmanChats, mockWingmanChatMessages } from './data/mockData';
 import { generateEventFeed } from './utils/eventSchedule';
+import { safePersist } from './utils/persist';
 
 // Component Imports
 import { HomeScreen } from './components/HomeScreen';
@@ -756,9 +757,9 @@ export const App: React.FC = () => {
     }, []);
 
     // Persistence Effects
-    useEffect(() => { localStorage.setItem('wingman_cart', JSON.stringify(cartItems)); }, [cartItems]);
-    useEffect(() => { localStorage.setItem('wingman_booked', JSON.stringify(bookedItems)); }, [bookedItems]);
-    useEffect(() => { localStorage.setItem('wingman_watchlist', JSON.stringify(watchlist)); }, [watchlist]);
+    useEffect(() => { safePersist('wingman_cart', cartItems); }, [cartItems]);
+    useEffect(() => { safePersist('wingman_booked', bookedItems); }, [bookedItems]);
+    useEffect(() => { try { localStorage.setItem('wingman_watchlist', JSON.stringify(watchlist)); } catch {} }, [watchlist]);
     // Persist booking system state so bookings survive page refresh
     useEffect(() => { try { localStorage.setItem('wingman_instance_bookings', JSON.stringify(instanceBookings)); } catch {} }, [instanceBookings]);
     useEffect(() => { try { localStorage.setItem('wingman_cancel_map', JSON.stringify(cancelMap)); } catch {} }, [cancelMap]);
@@ -785,11 +786,11 @@ export const App: React.FC = () => {
             body.classList.remove('modal-open');
         }
     }, [currentPage]);
-    useEffect(() => { localStorage.setItem('wingman_users', JSON.stringify(appUsers)); }, [appUsers]);
-    useEffect(() => { localStorage.setItem('wingman_wingmen', JSON.stringify(appWingmen)); }, [appWingmen]);
-    useEffect(() => { localStorage.setItem('wingman_events', JSON.stringify(appEvents)); }, [appEvents]);
-    useEffect(() => { localStorage.setItem('wingman_venues', JSON.stringify(appVenues)); }, [appVenues]);
-    useEffect(() => { localStorage.setItem('wingman_challenges', JSON.stringify(appChallenges)); }, [appChallenges]);
+    useEffect(() => { safePersist('wingman_users', appUsers); }, [appUsers]);
+    useEffect(() => { safePersist('wingman_wingmen', appWingmen); }, [appWingmen]);
+    useEffect(() => { safePersist('wingman_events', appEvents); }, [appEvents]);
+    useEffect(() => { safePersist('wingman_venues', appVenues); }, [appVenues]);
+    useEffect(() => { safePersist('wingman_challenges', appChallenges); }, [appChallenges]);
     useEffect(() => { 
         // Only persist session for real logged-in users (id > 0).
         // Guest (id === 0) must never be written — that would bypass the gate.
@@ -1020,19 +1021,35 @@ export const App: React.FC = () => {
 
             setIsCheckoutLoading(true);
             try {
-                // Store FULL cart item data in pending_checkout so finalizeBooking
-                // can reconstruct the booking even after a full page reload (Stripe redirect)
-                localStorage.setItem('wingman_pending_checkout', JSON.stringify({
-                    itemIds,
-                    paymentMethod,
-                    // Snapshot the cart items so they survive the Stripe redirect
-                    itemsSnapshot: itemsToBook,
-                    cartMetaSnapshot: Object.fromEntries(
-                        itemIds
-                            .filter(id => cartInstanceMeta[id])
-                            .map(id => [id, cartInstanceMeta[id]])
-                    ),
-                }));
+                // Persist a snapshot so finalizeBooking can rebuild the booking after the
+                // Stripe redirect reload. This is BEST-EFFORT: a localStorage quota failure
+                // must NEVER block payment. Retry with image data stripped (not needed to
+                // rebuild the booking), then give up silently and proceed to checkout.
+                const cartMetaSnapshot = Object.fromEntries(
+                    itemIds
+                        .filter(id => cartInstanceMeta[id])
+                        .map(id => [id, cartInstanceMeta[id]])
+                );
+                const writePending = (items: CartItem[]) =>
+                    localStorage.setItem('wingman_pending_checkout', JSON.stringify({
+                        itemIds,
+                        paymentMethod,
+                        itemsSnapshot: items,
+                        cartMetaSnapshot,
+                    }));
+                try {
+                    writePending(itemsToBook);
+                } catch {
+                    try {
+                        // Drop heavy base64 image fields — not required to rebuild the booking
+                        const lean = itemsToBook.map(({ image, coverImage, ...rest }: any) => rest);
+                        writePending(lean as CartItem[]);
+                    } catch {
+                        // Still no room: proceed without a snapshot. verify-session confirms
+                        // payment on return; the booking can be retried from server data.
+                        try { localStorage.removeItem('wingman_pending_checkout'); } catch {}
+                    }
+                }
 
                 const res = await fetch('/.netlify/functions/create-checkout', {
                     method: 'POST',
