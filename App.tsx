@@ -55,7 +55,7 @@ import { TokenWalletPage } from './components/TokenWalletPage';
 import { EditProfilePage } from './components/EditProfilePage';
 import { ReferFriendPage } from './components/ReferFriendPage';
 import { HireWingmanPage, HireRequest } from './components/HireWingmanPage';
-import { WelcomePage } from './components/WelcomePage';
+import { WelcomePage, type LoginResult } from './components/WelcomePage';
 import { ResetPasswordScreen } from './components/ResetPasswordScreen';
 import { supabase } from './lib/supabase';
 import { NewUserOnboarding, ProfileGateBanner, isOnboardingComplete, markOnboardingComplete, ONBOARDING_DISMISSED_KEY, type OnboardingProfile } from './components/NewUserOnboarding';
@@ -3373,7 +3373,7 @@ export const App: React.FC = () => {
     // This MUST be the first thing unauthenticated users see.
     // It prevents OnboardingModal (z-100) from overlaying the gate.
     if (!isLoggedInUser && !passcodeAccessActive) {
-        const handleLogin = async (email: string, password: string, stayLoggedIn: boolean = true): Promise<boolean> => {
+        const handleLogin = async (email: string, password: string, stayLoggedIn: boolean = true): Promise<LoginResult> => {
             const normalizedEmail = email.toLowerCase();
 
             // Search in-memory state first, then fall back to the persisted
@@ -3393,10 +3393,24 @@ export const App: React.FC = () => {
             }
 
             // Supabase Auth is the only supported login method.
-            const { data, error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+            let data: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>['data'] | null = null;
+            let error: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>['error'] | null = null;
+            try {
+                const resp = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+                data = resp.data;
+                error = resp.error;
+            } catch {
+                return { ok: false, reason: 'network' };
+            }
             const supabaseOk = !error && !!data?.session;
 
-            if (!supabaseOk) return false;
+            if (!supabaseOk) {
+                const msg = error?.message?.toLowerCase() ?? '';
+                if (msg.includes('not confirmed') || msg.includes('not been confirmed')) {
+                    return { ok: false, reason: 'unconfirmed' };
+                }
+                return { ok: false, reason: 'invalid' };
+            }
 
             // If auth succeeded but there's no local user record yet (e.g. fresh browser,
             // cleared localStorage, or email not matching seed data), build one from the
@@ -3423,7 +3437,7 @@ export const App: React.FC = () => {
                 setAppUsers(prev => prev.some(u => u.email.toLowerCase() === normalizedEmail) ? prev : [...prev, fallback]);
             }
 
-            if (!found) return false;
+            if (!found) return { ok: false, reason: 'invalid' };
 
             setCurrentUser(found);
             grantPasscodeAccess(found.email);
@@ -3443,7 +3457,7 @@ export const App: React.FC = () => {
                         ? 'wingmanDashboard'
                         : 'home'
             );
-            return true;
+            return { ok: true };
         };
 
         const handleCreateAccount = () => {
