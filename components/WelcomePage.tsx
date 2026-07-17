@@ -138,10 +138,15 @@ const PreviewEventCard: React.FC<{ title: string; date: string; time: string; ty
 
 // ─── PROPS ────────────────────────────────────────────────────
 
+// Result of a login attempt. `reason` lets the form show a precise message
+// instead of a generic "not recognised" for every failure.
+export type LoginResult = { ok: boolean; reason?: 'unconfirmed' | 'invalid' | 'network' };
+type OnLogin = (email: string, password: string, stayLoggedIn: boolean) => Promise<LoginResult>;
+
 interface WelcomePageProps {
   onAccessGranted: () => void;
   onLoginInstead: () => void;
-  onLogin?: (email: string, password: string, stayLoggedIn: boolean) => Promise<boolean>;
+  onLogin?: OnLogin;
   onCreateAccount?: () => void;
 }
 
@@ -149,7 +154,7 @@ interface WelcomePageProps {
 
 const LoginScreen: React.FC<{
   onBack: () => void;
-  onLogin: (email: string, password: string, stayLoggedIn: boolean) => Promise<boolean>;
+  onLogin: OnLogin;
   onForgotPassword: () => void;
 }> = ({ onBack, onLogin, onForgotPassword }) => {
   const [email, setEmail] = useState('');
@@ -168,8 +173,16 @@ const LoginScreen: React.FC<{
     if (!password.trim()) { setError('Please enter your password.'); return; }
     setLoading(true);
     try {
-      const ok = await onLogin(email.trim().toLowerCase(), password, stayLoggedIn);
-      if (!ok) setError('Email or password not recognised. Please try again.');
+      const result = await onLogin(email.trim().toLowerCase(), password, stayLoggedIn);
+      if (!result.ok) {
+        if (result.reason === 'unconfirmed') {
+          setError('Your account is not active yet. Please contact your host to be approved.');
+        } else if (result.reason === 'network') {
+          setError('Could not reach the server. Check your connection and try again.');
+        } else {
+          setError('Email or password not recognised. Please try again.');
+        }
+      }
     } catch {
       setError('Could not sign in. Please check your connection and try again.');
     } finally {
@@ -549,7 +562,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({ onAccessGranted, onLog
     return (
       <LoginScreen
         onBack={() => setMode('enter')}
-        onLogin={onLogin ?? (async () => false)}
+        onLogin={onLogin ?? (async () => ({ ok: false, reason: 'invalid' }))}
         onForgotPassword={() => setMode('forgotPassword')}
       />
     );

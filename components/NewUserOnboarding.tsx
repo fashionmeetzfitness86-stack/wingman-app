@@ -455,40 +455,45 @@ export const NewUserOnboarding: React.FC<NewUserOnboardingProps> = ({
     if (!validateStep()) return;
     if (step < STEPS.length) { setStep(s => s + 1); return; }
 
-    // Final step — save password locally and attempt Supabase registration.
-    // If Supabase is unreachable (network error), we fall back to localStorage-
-    // only auth — the app works fully in that mode.
+    // Final step — create the Supabase Auth account (already email-confirmed,
+    // server-side) so the user can log in now and on any future visit, then
+    // sign in to establish a session. Supabase Auth is the only account store;
+    // failures surface instead of stranding the user with a fake welcome.
     const normalizedEmail = email.trim().toLowerCase();
     setIsSubmitting(true);
     try {
+      let res: Response;
       try {
-        const { error: signUpError } = await supabase.auth.signUp({
-          email: normalizedEmail,
-          password,
-          options: {
-            data: { firstName, lastName, phone, hometown, gender },
-            emailRedirectTo: `${window.location.origin}/`,
-          },
+        res = await fetch('/.netlify/functions/register-auth-user', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: normalizedEmail, password, firstName, lastName, phone, hometown, gender }),
         });
-
-        if (signUpError) {
-          const msg = signUpError.message?.toLowerCase() ?? '';
-          // Duplicate-email is a hard stop — send user back to fix it.
-          if (msg.includes('already') || msg.includes('registered') || msg.includes('exists')) {
-            setErrors({ email: 'This email is already registered. Try logging in instead.' });
-            setStep(2);
-            return;
-          }
-          // Any other Supabase error: log it but continue with localStorage auth.
-          console.warn('[Wingman] Supabase signUp error (non-fatal):', signUpError.message);
-        }
-      } catch (networkErr) {
-        // Network failure (Failed to fetch, offline, CORS, etc.)
-        // Not fatal — proceed with localStorage auth below.
-        console.warn('[Wingman] Supabase unreachable, using local auth:', networkErr);
+      } catch {
+        // Network failure (offline, CORS, server unreachable).
+        setErrors({ email: 'Could not reach the server. Check your connection and try again.' });
+        return;
       }
 
-      // Supabase Auth handles password storage securely — no localStorage fallback.
+      if (res.status === 409) {
+        setErrors({ email: 'This email is already registered. Try logging in instead.' });
+        setStep(2);
+        return;
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({} as any));
+        setErrors({ email: data?.error && data.error !== 'already_registered' ? data.error : 'Could not create your account. Please try again.' });
+        return;
+      }
+
+      // Establish a real Supabase session so the app is truly authenticated and
+      // register-profile (called by the parent on complete) carries a token.
+      try {
+        await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      } catch (signInErr) {
+        console.warn('[Wingman] post-signup sign-in failed (non-fatal):', signInErr);
+      }
+
       // Show welcome screen before handing off
       setShowWelcome(true);
     } finally {
